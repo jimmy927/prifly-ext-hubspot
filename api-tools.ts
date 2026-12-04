@@ -105,11 +105,12 @@ function answerText(reply: Reply): string {
 
 /**
  * Words in a path that mark a call the reader must confirm every time: removing
- * data (archive, gdpr-delete, purge), and anything about users, permissions,
- * owners, settings, secrets, webhooks, OAuth or access tokens.
+ * data (archive, gdpr-delete, purge, removing list members, unsubscribing), and
+ * anything about users, permissions, owners, settings, secrets, webhooks, OAuth
+ * or access tokens.
  */
 const NEVER_ALLOWED =
-  /archive|delete|purge|gdpr|user|permission|owner|setting|secret|webhook|oauth|token|password/;
+  /archive|delete|purge|remove|unsubscribe|gdpr|user|permission|owner|setting|secret|webhook|oauth|token|password/;
 
 /** A path segment that names one record rather than a kind: a number, an email, a UUID. */
 const isIdSegment = (segment: string): boolean =>
