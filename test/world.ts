@@ -42,6 +42,8 @@ export type WorldOptions = {
   settings?: Partial<Record<string, SettingValues[string]>>;
   confirm?: boolean;
   routes?: Routes;
+  /** Features the fake prifly lists on top of fake-api's own, e.g. "confirm-allow". */
+  features?: string[];
 };
 
 /** A fake HubSpot, installed as the global `fetch`; routes are keyed `METHOD /path`. */
@@ -80,6 +82,9 @@ export async function world(options: WorldOptions = {}): Promise<World> {
     ...(key === null ? {} : { secrets: { accessToken: key } }),
     ...(options.confirm === undefined ? {} : { confirm: options.confirm }),
   });
+  if (options.features !== undefined) {
+    fake.api.features = [...(fake.api.features ?? []), ...options.features];
+  }
   const seen = installFetch(options.routes ?? {});
   stop = (await module.activate(fake.api)) ?? undefined;
   return { fake, seen, call: (tool, args = {}) => fake.callTool(tool, args) };

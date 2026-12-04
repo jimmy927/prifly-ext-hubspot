@@ -208,10 +208,31 @@ export function writeBlocked(api: ExtensionApi): string | null {
   return null;
 }
 
-/** Shows the card; null when the reader confirmed, else what the session is told. */
-export async function ask(api: ExtensionApi, spec: ConfirmSpec): Promise<string | null> {
+/**
+ * The "Always allow" offer on a card: `scope` names the kind of write (the
+ * extension's own key), `label` says it in plain words for the button and the
+ * chip. Once the reader clicks it, prifly runs later writes of the same scope
+ * in that session with no card. `ConfirmSpec.allow` is in prifly's contract
+ * but not in the pinned @prifly/extension-api (v0.15.0): widened here until
+ * the dependency has it.
+ */
+export type Allow = { scope: string; label: string };
+type AllowableConfirmSpec = ConfirmSpec & { allow?: Allow };
+
+/**
+ * Shows the card; null when the reader confirmed, else what the session is told.
+ * `allow` is offered only on a prifly that lists "confirm-allow" in `api.features`;
+ * left out (deletes and the like), every call of the kind is confirmed on its own.
+ */
+export async function ask(
+  api: ExtensionApi,
+  spec: ConfirmSpec,
+  allow?: Allow,
+): Promise<string | null> {
   if (api.confirm === undefined) return NO_CONFIRM;
-  return (await api.confirm(spec)) === true ? null : CANCELLED;
+  const offered = allow !== undefined && api.features?.includes("confirm-allow") === true;
+  const card: AllowableConfirmSpec = offered ? { ...spec, allow } : spec;
+  return (await api.confirm(card)) === true ? null : CANCELLED;
 }
 
 /** `name: value` lines for the card, skipping nothing: what is sent is what is shown. */

@@ -106,12 +106,16 @@ async function runCreate(args: Args, api: ExtensionApi, hs: Hs): Promise<string>
   const properties = propertiesOf(args);
   if (typeof properties === "string") return properties;
   const singular = OBJECTS[object].singular;
-  const refused = await ask(api, {
-    title: `Create a HubSpot ${singular}`,
-    summary: `Create the ${singular} ${JSON.stringify(labelOf(object, properties))} in HubSpot`,
-    content: propertyLines(properties),
-    details: `POST /crm/v3/objects/${object}\n\n${JSON.stringify({ properties }, null, 2)}`,
-  });
+  const refused = await ask(
+    api,
+    {
+      title: `Create a HubSpot ${singular}`,
+      summary: `Create the ${singular} ${JSON.stringify(labelOf(object, properties))} in HubSpot`,
+      content: propertyLines(properties),
+      details: `POST /crm/v3/objects/${object}\n\n${JSON.stringify({ properties }, null, 2)}`,
+    },
+    { scope: `create ${object}`, label: `creating ${object}` },
+  );
   if (refused !== null) return refused;
   const path = `/crm/v3/objects/${object}`;
   const reply = await hs("POST", path, { body: { properties } });
@@ -159,12 +163,16 @@ async function runUpdate(args: Args, api: ExtensionApi, hs: Hs): Promise<string>
   const changes = diffLines(before, properties);
   if (changes.length === 0) return "Nothing to change: the record already has these values.";
   const singular = OBJECTS[object].singular;
-  const refused = await ask(api, {
-    title: `Update a HubSpot ${singular}`,
-    summary: `Update the ${singular} ${JSON.stringify(labelOf(object, before))} (#${id})`,
-    content: changes.join("\n"),
-    details: `PATCH /crm/v3/objects/${object}/${id}\n${recordLink(api, object, id)}\n\n${JSON.stringify({ properties }, null, 2)}`,
-  });
+  const refused = await ask(
+    api,
+    {
+      title: `Update a HubSpot ${singular}`,
+      summary: `Update the ${singular} ${JSON.stringify(labelOf(object, before))} (#${id})`,
+      content: changes.join("\n"),
+      details: `PATCH /crm/v3/objects/${object}/${id}\n${recordLink(api, object, id)}\n\n${JSON.stringify({ properties }, null, 2)}`,
+    },
+    { scope: `update ${object}`, label: `updating ${object}` },
+  );
   if (refused !== null) return refused;
   const path = `/crm/v3/objects/${object}/${id}`;
   const reply = await hs("PATCH", path, { body: { properties } });
@@ -197,12 +205,16 @@ async function noteCard(api: ExtensionApi, hs: Hs, object: ObjectName, id: strin
       },
     ],
   };
-  const refused = await ask(api, {
-    title: "Log a HubSpot note",
-    summary: `Log a note on the ${singular} ${JSON.stringify(labelOf(object, known))} (#${id})`,
-    content: body,
-    details: `POST /crm/v3/objects/notes\n${recordLink(api, object, id)}\n\n${JSON.stringify(noteBody, null, 2)}`,
-  });
+  const refused = await ask(
+    api,
+    {
+      title: "Log a HubSpot note",
+      summary: `Log a note on the ${singular} ${JSON.stringify(labelOf(object, known))} (#${id})`,
+      content: body,
+      details: `POST /crm/v3/objects/notes\n${recordLink(api, object, id)}\n\n${JSON.stringify(noteBody, null, 2)}`,
+    },
+    { scope: `note ${object}`, label: `logging notes on ${object}` },
+  );
   return { refused, noteBody };
 }
 

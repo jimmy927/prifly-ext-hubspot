@@ -9,6 +9,7 @@
 import type { ExtensionApi, ExtensionTool } from "@prifly/extension-api";
 import { DOCS_INDEX, renderEntry } from "./docs-index";
 import {
+  type Allow,
   API_BASE,
   API_HOST,
   type Args,
@@ -102,18 +103,98 @@ function answerText(reply: Reply): string {
   return `${head}\n\n${cut(reply.body, RESPONSE_CAP)}`;
 }
 
+/**
+ * Words in a path that mark a call the reader must confirm every time: removing
+ * data (archive, gdpr-delete, purge), and anything about users, permissions,
+ * owners, settings, secrets, webhooks, OAuth or access tokens.
+ */
+const NEVER_ALLOWED =
+  /archive|delete|purge|gdpr|user|permission|owner|setting|secret|webhook|oauth|token|password/;
+
+/** A path segment that names one record rather than a kind: a number, an email, a UUID. */
+const isIdSegment = (segment: string): boolean =>
+  /^\d+$/.test(segment) ||
+  segment.includes("@") ||
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(segment);
+
+/** Kinds of call with a plain label; `t` is the object type, `u` the other object of an association. */
+const KNOWN: { method: string; path: RegExp; label: (t: string, u: string) => string }[] = [
+  { method: "POST", path: /^\/crm\/v3\/objects\/([^/{}]+)\/merge$/, label: (t) => `merging ${t}` },
+  { method: "POST", path: /^\/crm\/v3\/objects\/([^/{}]+)$/, label: (t) => `creating ${t}` },
+  {
+    method: "PATCH",
+    path: /^\/crm\/v3\/objects\/([^/{}]+)\/\{id\}$/,
+    label: (t) => `updating ${t}`,
+  },
+  {
+    method: "POST",
+    path: /^\/crm\/v3\/objects\/([^/{}]+)\/batch\/create$/,
+    label: (t) => `creating ${t} in batches`,
+  },
+  {
+    method: "POST",
+    path: /^\/crm\/v3\/objects\/([^/{}]+)\/batch\/update$/,
+    label: (t) => `updating ${t} in batches`,
+  },
+  {
+    method: "PUT",
+    path: /^\/crm\/v[34]\/objects\/([^/{}]+)\/\{id\}\/associations\/(?:default\/)?([^/{}]+)\/\{id\}(?:\/\{id\})?$/,
+    label: (t, u) => `creating associations from ${t} to ${u}`,
+  },
+  {
+    method: "POST",
+    path: /^\/crm\/v[34]\/associations\/([^/{}]+)\/([^/{}]+)\/batch\/(?:associate\/default|create)$/,
+    label: (t, u) => `creating associations from ${t} to ${u}`,
+  },
+];
+
+/**
+ * The "Always allow" offer for a `hubspot_api` call, or undefined when every
+ * such call must be confirmed on its own. The scope is the method and the path
+ * with record ids as `{id}` and no query string, so two merges of different
+ * companies share one scope and nothing else does; the label says it in plain
+ * words where the kind is known, else names the method and that path. Never
+ * offered for DELETE, a path in NEVER_ALLOWED, or a URL that cannot be parsed.
+ */
+export function allowFor(method: string, url: string): Allow | undefined {
+  const verb = method.toUpperCase();
+  if (verb === "DELETE") return undefined;
+  let path: string;
+  try {
+    path = decodeURIComponent(new URL(url).pathname).toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (NEVER_ALLOWED.test(path)) return undefined;
+  const template = `/${path
+    .split("/")
+    .filter((segment) => segment !== "")
+    .map((segment) => (isIdSegment(segment) ? "{id}" : segment))
+    .join("/")}`;
+  const scope = `${verb} ${template}`;
+  for (const known of KNOWN) {
+    const match = verb === known.method ? known.path.exec(template) : null;
+    if (match !== null) return { scope, label: known.label(match[1] ?? "", match[2] ?? "") };
+  }
+  return { scope, label: `${scope} calls` };
+}
+
 /** The reader's confirm for a call that is not a read; null when it may go ahead, else what to answer. */
 async function approve(api: ExtensionApi, call: ApiCall): Promise<string | null> {
   const blocked = writeBlocked(api);
   if (blocked !== null) return blocked;
   const content = readableBody(call.json);
   const body = call.json === undefined ? "" : `\n\n${JSON.stringify(call.json, null, 2)}`;
-  return await ask(api, {
-    title: "Call the HubSpot API",
-    summary: describeCall(call),
-    ...(content === null ? {} : { content }),
-    details: `${call.method} ${call.url.href}${body}`,
-  });
+  return await ask(
+    api,
+    {
+      title: "Call the HubSpot API",
+      summary: describeCall(call),
+      ...(content === null ? {} : { content }),
+      details: `${call.method} ${call.url.href}${body}`,
+    },
+    allowFor(call.method, call.url.href),
+  );
 }
 
 async function runApi(args: Args, api: ExtensionApi, hs: Hs): Promise<string> {

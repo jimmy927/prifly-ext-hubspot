@@ -6,6 +6,10 @@ once. Creating and updating records is off until you turn on **Writes**, and
 then every change first shows you a confirm card with exactly what changes
 (the object, the id, each property's old and new value); cancel, and the tool
 answers "Not done: you cancelled" and nothing is written.
+On a prifly that supports it, some write cards (creating, updating, merging,
+logging notes, creating associations) also offer **Always allow**, so later
+writes of that same kind run with no card for the rest of the session; deletes
+and anything about users, permissions, settings or tokens never offer it.
 
 ![The confirm card prifly shows before a HubSpot contact is updated, with each property's old and new value](docs/screenshot.png)
 
